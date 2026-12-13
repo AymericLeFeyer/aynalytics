@@ -1,13 +1,13 @@
 # aynalytics — CLAUDE.md
 
 > Analytics self-hosted : SDK de tracking (screens + events a proprietes libres) -> collector public -> dashboard interne (Pangolin SSO).
-> **Dernière mise à jour : 2026-12-13** (front passe a **Vibe Design 1.5.2** : centre de controle avec globe, En bref, indices ; endpoints engagement/geo/activity ; `/logo.svg` public ; regroupement multi-champs des events ; repartition multisite, theme clair/sombre/systeme ; v0.2 : geolocalisation IP DB-IP, contexte navigateur, clics sortants automatiques, migration v2)
+> **Dernière mise à jour : 2026-12-13** (front en **Vibe Design 1.6.0** (`noUncheckedIndexedAccess` reactive) ; README refait avec captures sur donnees de demo ; passage a Vibe Design : centre de controle avec globe, En bref, indices ; endpoints engagement/geo/activity ; `/logo.svg` public ; regroupement multi-champs des events ; repartition multisite, theme clair/sombre/systeme ; v0.2 : geolocalisation IP DB-IP, contexte navigateur, clics sortants automatiques, migration v2)
 
 ## Stack
 
 | Couche | Choix                                                                                                   |
 | ------ | ------------------------------------------------------------------------------------------------------- |
-| Front  | React 19 + Vite 8 + TypeScript strict + **Vibe Design 1.5.2** (Tailwind 4, lucide) + graphes SVG maison |
+| Front  | React 19 + Vite 8 + TypeScript strict + **Vibe Design 1.6.0** (Tailwind 4, lucide) + graphes SVG maison |
 | Data   | `@tanstack/react-query` v5, `fetch` centralise (`httpClient`), `dayjs`, `react-router` 8, `sonner`      |
 | Back   | **Fastify 5** + TypeScript, `zod` 4, `@fastify/rate-limit`, `@fastify/static`                           |
 | DB     | **SQLite** (`better-sqlite3` 12, WAL) — fichier `${DATA_DIR}/aynalytics.db` partage                     |
@@ -187,7 +187,7 @@ Hooks (application) :
 - **Diagnostic IP reelle** : si tous les visiteurs sont a **Roubaix** (IP OVH du VPS) ou sans pays (IP Docker privee), le collector ne recoit pas l'IP client -> verifier `TRUST_PROXY` / X-Forwarded-For de Pangolin.
 - **Filtre bots** : un UA `HeadlessChrome` (Playwright, Puppeteer) donne `202 {accepted: 0}`. Pour tester un site en prod, forcer un `userAgent` de navigateur classique, sinon on croit a tort que rien n'est enregistre.
 - SDK : dans happy-dom, cliquer un lien sans `target="_blank"` navigue reellement (meme avec `preventDefault`) et fausse les tests suivants : toujours `target="_blank"` dans les fixtures.
-- `dashboard-web/tsconfig.json` met `noUncheckedIndexedAccess: false` : vibe-design est livre en sources TS et `src/chart.tsx` ne compile pas avec ce flag.
+- `dashboard-web` compile avec `noUncheckedIndexedAccess` (herite de `tsconfig.base.json`) : vibe-design, livre en sources TS, le supporte depuis 1.6.0.
 - Tests en local sous Node 26 : `NODE_OPTIONS=--no-experimental-webstorage npm test` (le `localStorage` global experimental casse les tests du SDK ; la CI est en Node 24).
 - **`fields` de `/api/stats/groups`** : liste separee par des virgules, la cle de propriete est `encodeURIComponent`-ee en plus (`prop:a%2Cb`) pour pouvoir contenir une virgule ; `HttpAnalyticsRepository.groups` le fait, ne pas l envoyer brut. Une propriete absente vaut `(aucun)`, un booleen `true`/`false`.
 - En vue Tous les sites, les tops par `name`/`path` **fusionnent les sites** (`/` de deux sites = une ligne) : filtrer sur un site pour un top fiable.

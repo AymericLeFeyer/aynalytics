@@ -3,9 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["vite/client"],
-    // Les sources TS de vibe-design sont compilees avec l'app et ne passent pas ce controle (chart.tsx).
-    "noUncheckedIndexedAccess": false
+    "types": ["vite/client"]
   },
   "include": ["src", "vite.config.ts"]
 }
