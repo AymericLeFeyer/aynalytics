@@ -252,7 +252,7 @@ describe('statistiques', () => {
           city: 'Paris',
           context: { latitude: 48.9, longitude: 2.4 },
         },
-        { siteId: 'b', visitorHash: 'v3', country: 'BE', city: null, context: {} },
+        { siteId: 'b', visitorHash: 'v3', country: 'BE', city: null, context: {} as Record<string, never> },
       ].map((e) => ({ ...emptyEvent(), ts: 10, ...e })),
     );
     const res = await api('GET', '/api/stats/geo?from=0&to=1000');
