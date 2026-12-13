@@ -1,15 +1,14 @@
-import { Line } from '@ant-design/plots';
-import { Card, Empty, Progress, Segmented, Spin, Table, theme, Typography } from 'antd';
-import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
+import { Panel, Segmented } from 'vibe-design';
 import {
   useSitesBreakdown,
   useTimeseriesBySite,
 } from '../../application/analytics/usecases/analyticsUseCases';
 import type { Interval, Overview, SiteOverview, StatsFilter } from '../../domain/analytics/entities/Stats';
-import { formatInt, variation } from '../../shared/format';
-import { useSiteNames } from '../hooks/useSiteNames';
-import { lineTheme } from './TimeseriesChart';
+import { formatInt } from '../../shared/format';
+import { useSiteColors, useSiteNames } from '../hooks/useSiteNames';
+import { LineChart } from './charts';
+import { DataTable, Delta, ShareBar } from './controls';
 
 type Metric = Exclude<keyof Overview, 'total'>;
 
@@ -19,18 +18,6 @@ const METRICS: { value: Metric; label: string }[] = [
   { value: 'screens', label: 'Pages vues' },
   { value: 'events', label: 'Événements' },
 ];
-
-function Delta({ current, previous }: { current: number; previous: number | undefined }) {
-  const delta = variation(current, previous ?? 0);
-  if (delta === null) return <Typography.Text type="secondary">nouveau</Typography.Text>;
-  if (Math.round(delta) === 0) return <Typography.Text type="secondary">=</Typography.Text>;
-  return (
-    <Typography.Text type={delta > 0 ? 'success' : 'danger'}>
-      {delta > 0 ? '+' : '-'}
-      {Math.abs(delta).toFixed(0)} %
-    </Typography.Text>
-  );
-}
 
 interface BreakdownProps {
   filter: StatsFilter;
@@ -42,6 +29,7 @@ interface BreakdownProps {
 export function SitesBreakdownCard({ filter, onSelect }: BreakdownProps) {
   const [metric, setMetric] = useState<Metric>('visitors');
   const siteName = useSiteNames();
+  const siteColor = useSiteColors();
   const { data, isFetching } = useSitesBreakdown(filter);
 
   const previous = useMemo(() => new Map((data?.previous ?? []).map((site) => [site.siteId, site])), [data]);
@@ -50,125 +38,78 @@ export function SitesBreakdownCard({ filter, onSelect }: BreakdownProps) {
     [data, metric],
   );
   const total = rows.reduce((sum, site) => sum + site[metric], 0);
-  const label = METRICS.find((m) => m.value === metric)?.label;
+  const label = METRICS.find((m) => m.value === metric)?.label.toLowerCase();
 
   return (
-    <Card
-      size="small"
-      title="Répartition par site"
-      extra={<Segmented<Metric> size="small" value={metric} onChange={setMetric} options={METRICS} />}
-      styles={{ body: { padding: 0 } }}
-    >
-      <Table<SiteOverview>
-        size="small"
-        rowKey="siteId"
-        loading={isFetching && !data}
-        dataSource={rows}
-        pagination={false}
-        scroll={{ x: 560 }}
-        locale={{ emptyText: 'Aucune donnée sur la période' }}
-        onRow={(row) => ({ onClick: () => onSelect(row.siteId), style: { cursor: 'pointer' } })}
+    <Panel title="Répartition par site" className="h-full">
+      <div className="-mx-1 mb-3 overflow-x-auto px-1">
+        <Segmented<Metric> label="Mesure" value={metric} onChange={setMetric} options={METRICS} />
+      </div>
+      <DataTable<SiteOverview>
+        rows={data ? rows : undefined}
+        loading={isFetching}
+        rowKey={(r) => r.siteId}
+        onRowClick={(r) => onSelect(r.siteId)}
+        empty="Aucune donnée sur la période"
+        minWidth={520}
         columns={[
           {
+            key: 'site',
             title: 'Site',
-            dataIndex: 'siteId',
-            ellipsis: true,
-            render: (siteId: string, row) => {
-              const share = total > 0 ? (row[metric] / total) * 100 : 0;
+            className: 'w-full max-w-0 min-w-[140px]',
+            render: (row) => {
+              const share = total > 0 ? row[metric] / total : 0;
               return (
-                <div>
-                  <Typography.Text strong>{siteName(siteId)}</Typography.Text>
-                  <Progress
-                    percent={share}
-                    format={() => `${share.toFixed(share < 10 ? 1 : 0)} %`}
-                    size="small"
-                    strokeLinecap="square"
-                  />
-                </div>
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-semibold">{siteName(row.siteId)}</span>
+                    <span className="num ml-auto text-xs text-muted">
+                      {(share * 100).toFixed(share < 0.1 ? 1 : 0)} %
+                    </span>
+                  </div>
+                  <ShareBar value={share} color={siteColor(row.siteId)} />
+                </>
               );
             },
           },
           ...METRICS.map(({ value, label: title }) => ({
+            key: value,
             title,
-            dataIndex: value,
-            width: 95,
             align: 'right' as const,
-            render: (count: number) =>
-              value === metric ? (
-                <Typography.Text strong>{formatInt(count)}</Typography.Text>
-              ) : (
-                formatInt(count)
-              ),
+            render: (row: SiteOverview) => (
+              <span className={value === metric ? 'font-semibold text-text' : 'text-text/75'}>
+                {formatInt(row[value])}
+              </span>
+            ),
           })),
           {
-            title: <span title={`Variation des ${label?.toLowerCase()} vs période préc.`}>Évol.</span>,
             key: 'delta',
-            width: 80,
-            align: 'right' as const,
-            render: (_: unknown, row) => (
-              <Delta current={row[metric]} previous={previous.get(row.siteId)?.[metric]} />
-            ),
+            title: <span title={`Variation des ${label} par rapport à la période précédente`}>Évol.</span>,
+            align: 'right',
+            render: (row) => <Delta current={row[metric]} previous={previous.get(row.siteId)?.[metric]} />,
           },
         ]}
       />
-    </Card>
+    </Panel>
   );
 }
 
 type SeriesMetric = 'visitors' | 'count';
 
-interface SeriesProps {
-  filter: StatsFilter;
-  interval: Interval;
-  height?: number;
-}
-
 /** Une courbe par site, pour comparer leur activite dans le temps. */
-export function SitesTimeseriesCard({ filter, interval, height = 300 }: SeriesProps) {
-  const { token } = theme.useToken();
+export function SitesTimeseriesCard({ filter, interval }: { filter: StatsFilter; interval: Interval }) {
   const [metric, setMetric] = useState<SeriesMetric>('visitors');
   const siteName = useSiteNames();
+  const siteColor = useSiteColors();
   const { data: series, isFetching } = useTimeseriesBySite(filter, interval);
-  const format = interval === 'hour' ? 'DD/MM HH:mm' : 'DD/MM';
-
-  const data = useMemo(
-    () =>
-      (series ?? []).flatMap(({ siteId, points }) =>
-        points.map((p) => ({
-          date: dayjs(p.bucket).format(format),
-          value: p[metric],
-          site: siteName(siteId),
-        })),
-      ),
-    [series, metric, format, siteName],
-  );
-
-  const content = !series ? (
-    <Spin spinning={isFetching}>
-      <div style={{ height }} />
-    </Spin>
-  ) : series.length === 0 ? (
-    <Empty description="Aucune donnée sur la période" />
-  ) : (
-    <Line
-      height={height}
-      data={data}
-      xField="date"
-      yField="value"
-      colorField="site"
-      shapeField="smooth"
-      {...lineTheme(token)}
-      tooltip={{ items: [{ channel: 'y', valueFormatter: (v: number) => formatInt(v) }] }}
-    />
-  );
 
   return (
-    <Card
-      size="small"
+    <Panel
       title="Activité par site"
-      extra={
+      className="h-full"
+      right={
         <Segmented<SeriesMetric>
-          size="small"
+          label="Mesure"
           value={metric}
           onChange={setMetric}
           options={[
@@ -178,7 +119,17 @@ export function SitesTimeseriesCard({ filter, interval, height = 300 }: SeriesPr
         />
       }
     >
-      {content}
-    </Card>
+      <LineChart
+        loading={isFetching}
+        interval={interval}
+        buckets={series ? (series[0]?.points.map((p) => p.bucket) ?? []) : undefined}
+        series={(series ?? []).map(({ siteId, points }) => ({
+          key: siteId,
+          label: siteName(siteId),
+          color: siteColor(siteId),
+          values: points.map((p) => p[metric]),
+        }))}
+      />
+    </Panel>
   );
 }

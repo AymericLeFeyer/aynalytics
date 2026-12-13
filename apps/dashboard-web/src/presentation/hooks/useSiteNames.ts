@@ -11,3 +11,10 @@ export function useSiteNames(): (siteId: string) => string {
     [names, sites],
   );
 }
+
+/** Couleur d'un site (palette categorielle de 8 couleurs, dans l'ordre de la liste des sites). */
+export function useSiteColors(): (siteId: string) => string {
+  const { data: sites } = useSites();
+  const index = useMemo(() => new Map((sites ?? []).map((site, i) => [site.id, i])), [sites]);
+  return useCallback((siteId) => `var(--site-${(index.get(siteId) ?? 7) % 8})`, [index]);
+}

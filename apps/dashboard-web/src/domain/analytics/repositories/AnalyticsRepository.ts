@@ -1,13 +1,16 @@
 import type {
   Dimension,
+  EngagementComparison,
   EventPage,
   EventQuery,
+  GeoRow,
   GroupField,
   GroupRow,
   Interval,
   OverviewComparison,
   PropertyBreakdown,
   PropertyKeyRow,
+  SiteActivity,
   SitesBreakdown,
   SiteTimeseries,
   StatsFilter,
@@ -37,4 +40,8 @@ export interface AnalyticsRepository {
     limit: number,
   ): Promise<GroupRow[]>;
   events(filter: StatsFilter, query: EventQuery): Promise<EventPage>;
+  engagement(filter: StatsFilter): Promise<EngagementComparison>;
+  geo(filter: StatsFilter, limit: number): Promise<GeoRow[]>;
+  /** Tous les sites, quelle que soit la periode. */
+  activity(): Promise<SiteActivity[]>;
 }

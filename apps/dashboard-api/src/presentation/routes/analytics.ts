@@ -2,10 +2,13 @@ import type { Dimension, GroupField, StatsFilter } from '@aynalytics/core';
 import { DIMENSION_KEYS, DomainError, MAX_GROUP_FIELDS } from '@aynalytics/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { GetEngagement } from '../../application/analytics/usecases/GetEngagement';
+import type { GetGeo } from '../../application/analytics/usecases/GetGeo';
 import type { GetGroupedStats } from '../../application/analytics/usecases/GetGroupedStats';
 import type { GetOverview } from '../../application/analytics/usecases/GetOverview';
 import type { GetPropertyBreakdown } from '../../application/analytics/usecases/GetPropertyBreakdown';
 import type { GetPropertyKeys } from '../../application/analytics/usecases/GetPropertyKeys';
+import type { GetSiteActivity } from '../../application/analytics/usecases/GetSiteActivity';
 import type { GetSitesBreakdown } from '../../application/analytics/usecases/GetSitesBreakdown';
 import type { GetTimeseries } from '../../application/analytics/usecases/GetTimeseries';
 import type { GetTimeseriesBySite } from '../../application/analytics/usecases/GetTimeseriesBySite';
@@ -22,6 +25,9 @@ export interface AnalyticsUseCases {
   getPropertyBreakdown: GetPropertyBreakdown;
   getGroupedStats: GetGroupedStats;
   listEvents: ListEvents;
+  getEngagement: GetEngagement;
+  getGeo: GetGeo;
+  getSiteActivity: GetSiteActivity;
 }
 
 const MAX_RANGE_MS = 2 * 366 * 86_400_000;
@@ -74,6 +80,7 @@ const groupsQuery = z.object({
     .pipe(z.array(groupField).min(1).max(MAX_GROUP_FIELDS)),
   limit: limit(100, 50),
 });
+const geoQuery = z.object({ ...filterShape, limit: limit(1000, 300) });
 const eventsQuery = z.object({
   ...filterShape,
   limit: limit(200, 50),
@@ -145,4 +152,15 @@ export function analyticsRoutes(app: FastifyInstance, useCases: AnalyticsUseCase
       propValue: query.propValue,
     });
   });
+
+  app.get('/api/stats/engagement', async (request) =>
+    useCases.getEngagement.execute(toFilter(filterQuery.parse(request.query))),
+  );
+
+  app.get('/api/stats/geo', async (request) => {
+    const query = geoQuery.parse(request.query);
+    return useCases.getGeo.execute(toFilter(query), query.limit);
+  });
+
+  app.get('/api/stats/activity', async () => useCases.getSiteActivity.execute());
 }

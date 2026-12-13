@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+@import 'vibe-design/theme.css';
+
+/*
+  Aynalytics ne definit que ses couleurs de donnees ; tout le reste vient de Vibe Design.
+  Une famille = une couleur : les mesures (visiteurs, visites, pages vues, evenements, clics sortants, total)
+  et une palette categorielle pour les sites (dans l'ordre de creation des sites).
+*/
+:root {
+  --c-visitors: #338ced;
+  --c-sessions: #00a888;
+  --c-screens: #d28e05;
+  --c-events: #e24d8b;
+  --c-outbound: #e76624;
+  --c-total: #9b7cf6;
+  --site-0: #8b7cf6;
+  --site-1: #2bb3a3;
+  --site-2: #f2a93b;
+  --site-3: #ef6f6c;
+  --site-4: #4f9dff;
+  --site-5: #c46bd6;
+  --site-6: #7fbf3f;
+  --site-7: #a39382;
+}
+:root[data-theme='light'] {
+  --c-visitors: #257de0;
+  --c-sessions: #00977a;
+  --c-screens: #b77a00;
+  --c-events: #d63d7d;
+  --c-outbound: #e0591a;
+  --c-total: #7c5ce0;
+  --site-0: #6d5ce0;
+  --site-1: #13998a;
+  --site-2: #c98612;
+  --site-3: #dc4f4c;
+  --site-4: #2f7fe6;
+  --site-5: #a74bb9;
+  --site-6: #5c9a22;
+  --site-7: #85745f;
+}
+@theme inline {
+  --color-visitors: var(--c-visitors);
+  --color-sessions: var(--c-sessions);
+  --color-screens: var(--c-screens);
+  --color-events: var(--c-events);
+  --color-outbound: var(--c-outbound);
+}
+
+/* Scan geographique : bande de balayage qui traverse le globe. */
+.globe-sweep {
+  animation: globe-sweep 6s linear infinite;
+}
+@keyframes globe-sweep {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--sweep));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .globe-sweep {
+    animation: none;
+    opacity: 0;
+  }
+}

@@ -1,20 +1,20 @@
 # aynalytics — CLAUDE.md
 
 > Analytics self-hosted : SDK de tracking (screens + events a proprietes libres) -> collector public -> dashboard interne (Pangolin SSO).
-> **Dernière mise à jour : 2026-10-29** (regroupement multi-champs des events ; repartition multisite, theme clair/sombre/systeme ; v0.2 : geolocalisation IP DB-IP, contexte navigateur, clics sortants automatiques, migration v2)
+> **Dernière mise à jour : 2026-12-13** (front passe a **Vibe Design 1.5.2** : centre de controle avec globe, En bref, indices ; endpoints engagement/geo/activity ; `/logo.svg` public ; regroupement multi-champs des events ; repartition multisite, theme clair/sombre/systeme ; v0.2 : geolocalisation IP DB-IP, contexte navigateur, clics sortants automatiques, migration v2)
 
 ## Stack
 
-| Couche | Choix                                                                                             |
-| ------ | ------------------------------------------------------------------------------------------------- |
-| Front  | React 18 + Vite 8 + TypeScript strict + **Ant Design 5** + `@ant-design/plots` 2                  |
-| Data   | `@tanstack/react-query` v5, `fetch` centralise (`httpClient`), `dayjs`, `react-router-dom` 6      |
-| Back   | **Fastify 5** + TypeScript, `zod` 4, `@fastify/rate-limit`, `@fastify/static`                     |
-| DB     | **SQLite** (`better-sqlite3` 12, WAL) — fichier `${DATA_DIR}/aynalytics.db` partage               |
-| SDK    | TS sans dependance, build `tsup` : ESM/CJS + IIFE minifiee (~9 Ko) servie sur `/sdk.js`           |
-| Geo    | `maxmind` 4 (lecteur mmdb) + base **DB-IP Lite** (CC BY 4.0) telechargee dans `/data/geo`         |
-| Tests  | `vitest` 4 (racine), `happy-dom` pour le SDK, `fastify.inject` pour les API                       |
-| Deploy | 1 `Dockerfile` multi-target -> 2 images (`collector`, `dashboard`), `docker-compose.yml`, CI GHCR |
+| Couche | Choix                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------------------------- |
+| Front  | React 19 + Vite 8 + TypeScript strict + **Vibe Design 1.5.2** (Tailwind 4, lucide) + graphes SVG maison |
+| Data   | `@tanstack/react-query` v5, `fetch` centralise (`httpClient`), `dayjs`, `react-router` 8, `sonner`      |
+| Back   | **Fastify 5** + TypeScript, `zod` 4, `@fastify/rate-limit`, `@fastify/static`                           |
+| DB     | **SQLite** (`better-sqlite3` 12, WAL) — fichier `${DATA_DIR}/aynalytics.db` partage                     |
+| SDK    | TS sans dependance, build `tsup` : ESM/CJS + IIFE minifiee (~9 Ko) servie sur `/sdk.js`                 |
+| Geo    | `maxmind` 4 (lecteur mmdb) + base **DB-IP Lite** (CC BY 4.0) telechargee dans `/data/geo`               |
+| Tests  | `vitest` 4 (racine), `happy-dom` pour le SDK, `fastify.inject` pour les API                             |
+| Deploy | 1 `Dockerfile` multi-target -> 2 images (`collector`, `dashboard`), `docker-compose.yml`, CI GHCR       |
 
 Monorepo **npm workspaces** (pas de pnpm). Commandes : `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm run format`.
 Dev : `npm run dev:collector` (8080), `npm run dev:api` (8081, exige `BASIC_AUTH_USER`/`BASIC_AUTH_PASSWORD`), `npm run dev:web` (5180, proxy `/api` -> 8081). `DATA_DIR` par defaut `../../data` (= `./data` a la racine).
@@ -37,13 +37,17 @@ apps/collector/src/         # serveur PUBLIC d'ingestion
   app.ts (buildCollector, testable) / server.ts (bootstrap + purge horaire + rafraichissement geo quotidien)
 apps/dashboard-api/src/     # API INTERNE + sert le build du front
   application/sites/usecases/{ListSites,CreateSite,UpdateSite,RotateSiteSecret,DeleteSite,siteValidation}.ts
-  application/analytics/usecases/{GetOverview,GetTimeseries,GetTopValues,GetPropertyKeys,GetPropertyBreakdown,ListEvents}.ts
-  presentation/{plugins/security.ts, routes/sites.ts, routes/analytics.ts, routes/web.ts}
+  application/analytics/usecases/{GetOverview,GetTimeseries,GetTopValues,GetPropertyKeys,GetPropertyBreakdown,GetEngagement,GetGeo,GetSiteActivity,ListEvents}.ts
+  presentation/{plugins/security.ts, routes/sites.ts, routes/analytics.ts, routes/logo.ts, routes/web.ts}
 apps/dashboard-web/src/     # SPA DDD
   domain/{sites,analytics}/{entities,repositories}
   infrastructure/http/httpClient.ts, infrastructure/{sites,analytics}/repositories/Http*Repository.ts, infrastructure/config/appConfigApi.ts
   application/{sites,analytics,config}/usecases/*  # hooks react-query
   presentation/{components,pages,hooks}
+    components/Layout.tsx   # AppShell vibe-design (nav, sidebar « Collecte » = SourceRow par site, attribution DB-IP)
+    components/GlobeScan.tsx + globe.ts + globeData.ts (genere : points de terre 2°, centres des pays)
+    components/charts.tsx   # LineChart / Sparkline / TimeseriesChart SVG (useWidth, useTip, TipBox)
+    components/controls.tsx # Dialog, useConfirm, Switch, CopyButton, Delta, DataTable, ShareBar, Field
   composition.ts            # composition root (seul endroit qui instancie les Http*Repository)
 ```
 
@@ -99,31 +103,35 @@ Collector (public, `https://analytics.<domaine>`) :
 
 Dashboard (interne, tout sous basic auth sauf `/api/health`, mutations exigent `x-aynalytics-csrf: 1`) :
 
-| Methode | Route                                                                        | Role                                                                                    |
-| ------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| GET     | `/api/health`                                                                | non protege                                                                             |
-| GET     | `/api/config`                                                                | `{ collectorUrl }` (env `COLLECTOR_PUBLIC_URL`)                                         |
-| GET     | `/api/sites`                                                                 | liste (sans hash)                                                                       |
-| POST    | `/api/sites`                                                                 | `{ name, allowedOrigins[] }` -> 201 `{ site, secretKey }` (cle affichee une seule fois) |
-| PATCH   | `/api/sites/:id`                                                             | `{ name?, allowedOrigins?, active? }`                                                   |
-| POST    | `/api/sites/:id/rotate-secret`                                               | `{ secretKey }`                                                                         |
-| DELETE  | `/api/sites/:id`                                                             | supprime site + evenements -> `{ deletedEvents }`                                       |
-| GET     | `/api/stats/overview?from&to&siteId&type&name&source&path`                   | `{ current, previous }`                                                                 |
-| GET     | `/api/stats/timeseries?...&interval=hour                                     | day&tz=<minutes>`                                                                       | points |
-| GET     | `/api/stats/sites?from&to&type&name&source&path`                             | `{ current, previous }` : `SiteOverview[]` par site (`siteId` ignore)                   |
-| GET     | `/api/stats/timeseries/sites?...&interval&tz`                                | `[{ siteId, points }]` une serie par site (`siteId` ignore)                             |
-| GET     | `/api/stats/top?...&dimension=<DIMENSIONS>&limit<=100`                       | `[{value,count,visitors}]`                                                              |
-| GET     | `/api/stats/properties?...` (avec `name`)                                    | `[{key,count}]`                                                                         |
-| GET     | `/api/stats/breakdown?...&key&limit<=200`                                    | `{ rows, numeric }`                                                                     |
-| GET     | `/api/stats/groups?...&fields=path,source,prop:<cle>&limit<=100&interval&tz` | `GroupRow[]` : regroupement multi-champs + premier/dernier ts + serie par groupe        |
-| GET     | `/api/events?...&limit<=200&before&propKey&propValue`                        | `{ items, nextCursor }`                                                                 |
-| GET     | `/*`                                                                         | SPA (fallback `index.html`)                                                             |
+| Methode | Route                                                                        | Role                                                                                         |
+| ------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| GET     | `/api/health`                                                                | non protege                                                                                  |
+| GET     | `/api/config`                                                                | `{ collectorUrl }` (env `COLLECTOR_PUBLIC_URL`)                                              |
+| GET     | `/api/sites`                                                                 | liste (sans hash)                                                                            |
+| POST    | `/api/sites`                                                                 | `{ name, allowedOrigins[] }` -> 201 `{ site, secretKey }` (cle affichee une seule fois)      |
+| PATCH   | `/api/sites/:id`                                                             | `{ name?, allowedOrigins?, active? }`                                                        |
+| POST    | `/api/sites/:id/rotate-secret`                                               | `{ secretKey }`                                                                              |
+| DELETE  | `/api/sites/:id`                                                             | supprime site + evenements -> `{ deletedEvents }`                                            |
+| GET     | `/api/stats/overview?from&to&siteId&type&name&source&path`                   | `{ current, previous }`                                                                      |
+| GET     | `/api/stats/timeseries?...&interval=hour                                     | day&tz=<minutes>`                                                                            | points |
+| GET     | `/api/stats/sites?from&to&type&name&source&path`                             | `{ current, previous }` : `SiteOverview[]` par site (`siteId` ignore)                        |
+| GET     | `/api/stats/timeseries/sites?...&interval&tz`                                | `[{ siteId, points }]` une serie par site (`siteId` ignore)                                  |
+| GET     | `/api/stats/top?...&dimension=<DIMENSIONS>&limit<=100`                       | `[{value,count,visitors}]`                                                                   |
+| GET     | `/api/stats/properties?...` (avec `name`)                                    | `[{key,count}]`                                                                              |
+| GET     | `/api/stats/breakdown?...&key&limit<=200`                                    | `{ rows, numeric }`                                                                          |
+| GET     | `/api/stats/groups?...&fields=path,source,prop:<cle>&limit<=100&interval&tz` | `GroupRow[]` : regroupement multi-champs + premier/dernier ts + serie par groupe             |
+| GET     | `/api/stats/engagement?from&to&siteId...`                                    | `{ current, previous }` : `{ sessions, multiPage, converted, withOutbound, outboundClicks }` |
+| GET     | `/api/stats/geo?...&limit<=1000` (300)                                       | `GeoRow[]` par site/pays/ville (lat/lon moyennes du contexte, visiteurs, total, dernier ts)  |
+| GET     | `/api/stats/activity`                                                        | `[{ siteId, lastTs, recent }]` (recent = events des 24 dernieres heures)                     |
+| GET     | `/api/events?...&limit<=200&before&propKey&propValue`                        | `{ items, nextCursor }`                                                                      |
+| GET     | `/logo.svg`                                                                  | logo **public** (sans basic auth, CORP cross-origin) ; aussi sur le collector                |
+| GET     | `/*`                                                                         | SPA (fallback `index.html`)                                                                  |
 
 Contraintes de requete stats : `to > from`, plage <= 2 ans.
 
 ## Front
 
-Routes : `/` (OverviewPage : KPIs Visiteurs uniques / Visites / Pages vues / Evenements + variation ; en vue **Tous les sites** : `SitesBreakdownCard` (part de chaque site sur la metrique choisie, chiffres cles, variation ; clic = filtre sur le site) + `SitesTimeseriesCard` (une courbe par site) ; courbe, top ecrans/events cliquables, acquisition, localisation, technologie, preferences, titres), `/events?type&name&key&value` (EventsPage : explorateur, proprietes dynamiques, tableau « Par site » (dimension `site`) et colonne Site du flux brut en vue Tous les sites, carte « Regroupement » (`?group=path&group=prop:merchant`, ligne depliee = courbe du groupe), flux brut pagine), `/sites` (SitesPage : CRUD, cle secrete, snippets).
+Routes : `/` (ControlPage : centre de controle, `GlobeScan` (globe orthographique, 5 pays + sites en etiquettes `.hud-tag` reliees, clic = HudPop, flux en direct), « En bref » (BriefTag Trafic, Collecte, Origine, Engagement, Clics sortants, Acquisition), « Indices » (Tendance, Lecture, Action avec `explain`), tendances + sparklines), `/apercu` (OverviewPage : KPIs Visiteurs uniques / Visites / Pages vues / Evenements + variation ; en vue **Tous les sites** : `SitesBreakdownCard` (part de chaque site sur la metrique choisie, chiffres cles, variation ; clic = filtre sur le site) + `SitesTimeseriesCard` (une courbe par site) ; courbe, top ecrans/events cliquables, acquisition, localisation, technologie, preferences, titres), `/events?type&name&key&value` (EventsPage : explorateur, proprietes dynamiques, tableau « Par site » (dimension `site`) et colonne Site du flux brut en vue Tous les sites, carte « Regroupement » (`?group=path&group=prop:merchant`, ligne depliee = courbe du groupe), flux brut pagine), `/sites` (SitesPage : CRUD, cle secrete, snippets).
 
 Hooks (application) :
 
@@ -133,7 +141,8 @@ Hooks (application) :
 | `useOverview`, `useTimeseries`, `useSitesBreakdown`, `useTimeseriesBySite`, `useTopValues`, `usePropertyKeys`, `usePropertyBreakdown`, `useGroupedStats`, `useEventStream` (infinite) | `application/analytics/usecases/analyticsUseCases.ts` |
 | `useAppConfig`                                                                                                                                                                        | `application/config/usecases/useAppConfig.ts`         |
 | `useFilters` (contexte site + periode, persiste en localStorage)                                                                                                                      | `presentation/hooks/useFilters.tsx`                   |
-| `useThemeMode` (`system`/`light`/`dark`, localStorage `aynalytics:theme`, `dark` resolu) + `ThemeModeProvider`                                                                        | `presentation/hooks/useThemeMode.tsx`                 |
+| `useEngagement`, `useGeo`, `useSiteActivity` (60 s), `useLiveEvents` (15 s)                                                                                                           | `application/analytics/usecases/analyticsUseCases.ts` |
+| Theme : gere par vibe-design (`vibeDesign({ themeKey: 'aynalytics:theme', storagePrefix: 'aynalytics' })` dans `vite.config.ts`, script `/vibe-theme.js`)                             | `vite.config.ts`                                      |
 | `useSiteNames() -> (siteId) => nom` (les stats ne renvoient que l'id)                                                                                                                 | `presentation/hooks/useSiteNames.ts`                  |
 
 ## SDK
@@ -152,7 +161,7 @@ Hooks (application) :
 ## Securite (resume)
 
 - Collector : site actif + (Origin dans `allowedOrigins` **ou** Bearer cle secrete). Pas d'Origin et pas de secret = 403. CORS reflete uniquement les origines connues. Body <= 64 Ko, zod strict sur tailles, parseur JSON securise (rejette `__proto__`), rate limit IP, filtre bots, headers durcis.
-- Dashboard : aucun port publie, expose uniquement via une ressource Pangolin protegee (SSO) sur le reseau Docker `PROXY_NETWORK` + basic auth timing-safe + anti-CSRF (header custom + `Sec-Fetch-Site`) + CSP stricte (sauf `style-src 'unsafe-inline'` pour antd) + rate limit.
+- Dashboard : aucun port publie, expose uniquement via une ressource Pangolin protegee (SSO) sur le reseau Docker `PROXY_NETWORK` + basic auth timing-safe + anti-CSRF (header custom + `Sec-Fetch-Site`) + CSP stricte (sauf `style-src 'unsafe-inline'` pour les styles en ligne de sonner/vibe-design) ; `/logo.svg` et `/api/health` sont les seules routes publiques (`PUBLIC_PATHS`) + rate limit.
 - Conteneurs : non-root (uid 1000), `read_only`, `cap_drop: ALL`, `no-new-privileges`.
 
 ## Patterns
@@ -160,7 +169,8 @@ Hooks (application) :
 - `@aynalytics/core` est consomme **en sources TS** (devDependency des apps) : `tsx` en dev, `tsup` le bundle en prod (`noExternal`). Ses deps runtime (`better-sqlite3`, `zod`) doivent etre declarees dans les `dependencies` de chaque app.
 - Repositories SQLite **synchrones** ; toutes les valeurs passent en parametres nommes ; les colonnes dynamiques viennent uniquement de `DIMENSIONS`.
 - Migrations : tableau `MIGRATIONS` indexe par `PRAGMA user_version`, executees en transaction `IMMEDIATE` (les 2 conteneurs peuvent demarrer en meme temps). **Ne jamais modifier une migration existante**, en ajouter une.
-- Courbes `@ant-design/plots` : toujours `{...lineTheme(token)}` (`TimeseriesChart.tsx`) pour des axes/legende lisibles en clair comme en sombre.
+- Graphes : SVG maison (`charts.tsx`), couleurs via variables CSS (`--c-visitors`, `--c-total`, `--site-0..7`... dans `index.css`, clair + sombre). Pas de lib de graphes.
+- Logo : source unique `LOGO_SVG` (`packages/core/src/shared/logo.ts`) servie par les 2 API ; `public/logo.svg` et `favicon.svg` du front doivent rester identiques (test `logo.test.ts`).
 - Hooks multisites (`useSitesBreakdown`, `useTimeseriesBySite`) : `siteId` retire du filtre **et** de la `queryKey` (changer de site ne relance pas la requete).
 - Le front calcule la periode au moment du choix (pas a chaque rendu) pour des `queryKey` stables ; le bouton Actualiser recalcule + `invalidateQueries()`.
 - Tests d'API via `buildCollector` / `buildDashboard` + `app.inject` sur base `:memory:`.
@@ -177,7 +187,8 @@ Hooks (application) :
 - **Diagnostic IP reelle** : si tous les visiteurs sont a **Roubaix** (IP OVH du VPS) ou sans pays (IP Docker privee), le collector ne recoit pas l'IP client -> verifier `TRUST_PROXY` / X-Forwarded-For de Pangolin.
 - **Filtre bots** : un UA `HeadlessChrome` (Playwright, Puppeteer) donne `202 {accepted: 0}`. Pour tester un site en prod, forcer un `userAgent` de navigateur classique, sinon on croit a tort que rien n'est enregistre.
 - SDK : dans happy-dom, cliquer un lien sans `target="_blank"` navigue reellement (meme avec `preventDefault`) et fausse les tests suivants : toujours `target="_blank"` dans les fixtures.
-- **Marge du body** : antd ne reset pas le `margin: 8px` du navigateur -> `<style>` **en ligne dans `index.html`** (CSP `style-src 'unsafe-inline'`), pas un fichier CSS importe : independant du chargement des assets. Le fond du body suit `colorBgLayout` (`BodyBackground`).
+- `dashboard-web/tsconfig.json` met `noUncheckedIndexedAccess: false` : vibe-design est livre en sources TS et `src/chart.tsx` ne compile pas avec ce flag.
+- Tests en local sous Node 26 : `NODE_OPTIONS=--no-experimental-webstorage npm test` (le `localStorage` global experimental casse les tests du SDK ; la CI est en Node 24).
 - **`fields` de `/api/stats/groups`** : liste separee par des virgules, la cle de propriete est `encodeURIComponent`-ee en plus (`prop:a%2Cb`) pour pouvoir contenir une virgule ; `HttpAnalyticsRepository.groups` le fait, ne pas l envoyer brut. Une propriete absente vaut `(aucun)`, un booleen `true`/`false`.
 - En vue Tous les sites, les tops par `name`/`path` **fusionnent les sites** (`/` de deux sites = une ligne) : filtrer sur un site pour un top fiable.
 - Vite 8 est impose par vitest 4 (hoisting) : garder la meme majeure de Vite dans `dashboard-web`, sinon conflit de types du plugin React.

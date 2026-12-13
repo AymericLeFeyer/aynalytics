@@ -1,43 +1,56 @@
-import { Button, Card, Descriptions, Table, Tag, Typography } from 'antd';
 import type { ReactNode } from 'react';
+import { Panel } from 'vibe-design';
 import { useEventStream } from '../../application/analytics/usecases/analyticsUseCases';
 import type { EventQuery, StatsFilter, TrackedEvent } from '../../domain/analytics/entities/Stats';
 import { formatCountry, formatDateTime, formatDimensionValue } from '../../shared/format';
 import { useSiteNames } from '../hooks/useSiteNames';
+import { DataTable } from './controls';
 
 const compact = (properties: TrackedEvent['properties']): string => {
   const text = JSON.stringify(properties);
   return text === '{}' ? '' : text;
 };
 
-function EventDetails({ event }: { event: TrackedEvent }) {
+function Item({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className={wide ? 'sm:col-span-2' : undefined}>
+      <dt className="label !text-[9px]">{label}</dt>
+      <dd className="mt-0.5 break-words text-[12.5px] text-text/90">{children || '-'}</dd>
+    </div>
+  );
+}
+
+const Json = ({ value }: { value: unknown }) => (
+  <pre className="mt-0.5 overflow-x-auto whitespace-pre-wrap break-all rounded bg-panel-2 p-2 font-mono text-[11.5px] text-text/85">
+    {JSON.stringify(value, null, 2)}
+  </pre>
+);
+
+/** Le detail d'un evenement : proprietes, page, provenance, environnement, localisation, contexte navigateur. */
+export function EventDetails({ event }: { event: TrackedEvent }) {
   const utm = Object.entries(event.utm)
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}=${v}`)
     .join(' · ');
   return (
-    <Descriptions size="small" column={{ xs: 1, md: 2 }} bordered>
-      <Descriptions.Item label="Propriétés" span={2}>
-        <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-          {JSON.stringify(event.properties, null, 2)}
-        </pre>
-      </Descriptions.Item>
-      <Descriptions.Item label="URL">{event.url ?? '-'}</Descriptions.Item>
-      <Descriptions.Item label="Référent">{event.referrer ?? '-'}</Descriptions.Item>
-      <Descriptions.Item label="UTM">{utm || '-'}</Descriptions.Item>
-      <Descriptions.Item label="Utilisateur">{event.userId ?? event.anonymousId ?? '-'}</Descriptions.Item>
-      <Descriptions.Item label="Session">{event.sessionId ?? '-'}</Descriptions.Item>
-      <Descriptions.Item label="Environnement">
-        {[event.device, event.os, event.browser, event.language].filter(Boolean).join(' · ') || '-'}
-      </Descriptions.Item>
-      <Descriptions.Item label="Titre">{event.title ?? '-'}</Descriptions.Item>
-      <Descriptions.Item label="Localisation">
-        {[event.city, event.region, event.country && formatCountry(event.country)]
-          .filter(Boolean)
-          .join(', ') || '-'}
-        {event.timezone && <Typography.Text type="secondary"> ({event.timezone})</Typography.Text>}
-      </Descriptions.Item>
-      <Descriptions.Item label="Affichage">
+    <dl className="grid gap-x-6 gap-y-3 rounded-md border border-line-soft bg-panel-2/40 p-3 sm:grid-cols-2">
+      <Item label="Propriétés" wide>
+        <Json value={event.properties} />
+      </Item>
+      <Item label="URL">{event.url}</Item>
+      <Item label="Référent">{event.referrer}</Item>
+      <Item label="UTM">{utm}</Item>
+      <Item label="Utilisateur">{event.userId ?? event.anonymousId}</Item>
+      <Item label="Session">{event.sessionId}</Item>
+      <Item label="Environnement">
+        {[event.device, event.os, event.browser, event.language].filter(Boolean).join(' · ')}
+      </Item>
+      <Item label="Titre">{event.title}</Item>
+      <Item label="Localisation">
+        {[event.city, event.region, event.country && formatCountry(event.country)].filter(Boolean).join(', ')}
+        {event.timezone && <span className="text-muted"> ({event.timezone})</span>}
+      </Item>
+      <Item label="Affichage">
         {[
           event.screenWidth && `écran ${event.screenWidth}x${event.screenHeight ?? '?'}`,
           event.viewportWidth && `fenêtre ${event.viewportWidth}x${event.viewportHeight ?? '?'}`,
@@ -45,75 +58,117 @@ function EventDetails({ event }: { event: TrackedEvent }) {
           event.colorScheme && formatDimensionValue('color_scheme', event.colorScheme),
         ]
           .filter(Boolean)
-          .join(' · ') || '-'}
-      </Descriptions.Item>
-      <Descriptions.Item label="Réseau">{event.connection ?? '-'}</Descriptions.Item>
-      <Descriptions.Item label="Contexte navigateur" span={2}>
-        <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-          {JSON.stringify(event.context, null, 2)}
-        </pre>
-      </Descriptions.Item>
-    </Descriptions>
+          .join(' · ')}
+      </Item>
+      <Item label="Réseau">{event.connection}</Item>
+      <Item label="Contexte navigateur" wide>
+        <Json value={event.context} />
+      </Item>
+    </dl>
+  );
+}
+
+export function TypeChip({ type }: { type: TrackedEvent['type'] }) {
+  return type === 'screen' ? (
+    <span className="chip border-screens/50 text-screens">écran</span>
+  ) : (
+    <span className="chip border-events/50 text-events">event</span>
   );
 }
 
 interface Props {
   filter: StatsFilter;
   query?: Omit<EventQuery, 'before'>;
-  title?: ReactNode;
+  title?: string;
 }
 
+/** Flux brut pagine (curseur), ligne depliee = detail complet de l'evenement. */
 export function EventsTable({ filter, query, title = 'Flux brut' }: Props) {
   const stream = useEventStream(filter, query);
-  const rows = stream.data?.pages.flatMap((page) => page.items) ?? [];
+  const rows = stream.data?.pages.flatMap((page) => page.items);
   const siteName = useSiteNames();
 
   return (
-    <Card size="small" title={title} styles={{ body: { padding: 0 } }}>
-      <Table<TrackedEvent>
-        size="small"
-        rowKey="id"
+    <Panel title={title}>
+      <DataTable<TrackedEvent>
+        rows={rows}
         loading={stream.isLoading}
-        dataSource={rows}
-        pagination={false}
-        scroll={{ x: 900 }}
-        locale={{ emptyText: 'Aucun événement' }}
-        expandable={{ expandedRowRender: (event) => <EventDetails event={event} /> }}
+        rowKey={(e) => e.id}
+        empty="Aucun événement"
+        minWidth={900}
+        expand={(event) => <EventDetails event={event} />}
         columns={[
-          { title: 'Date', dataIndex: 'ts', width: 170, render: formatDateTime },
+          {
+            key: 'ts',
+            title: 'Date',
+            className: 'num whitespace-nowrap text-muted',
+            render: (e) => formatDateTime(e.ts),
+          },
           // Colonne Site seulement en vue « Tous les sites ».
           ...(filter.siteId
             ? []
-            : [{ title: 'Site', dataIndex: 'siteId', width: 140, ellipsis: true, render: siteName }]),
+            : [
+                {
+                  key: 'site',
+                  title: 'Site',
+                  className: 'max-w-[140px]',
+                  render: (e: TrackedEvent) => <div className="truncate">{siteName(e.siteId)}</div>,
+                },
+              ]),
+          { key: 'type', title: 'Type', render: (e) => <TypeChip type={e.type} /> },
           {
-            title: 'Type',
-            dataIndex: 'type',
-            width: 90,
-            render: (type: TrackedEvent['type']) =>
-              type === 'screen' ? <Tag color="blue">écran</Tag> : <Tag color="purple">event</Tag>,
-          },
-          { title: 'Nom', dataIndex: 'name', width: 200, ellipsis: true },
-          {
-            title: 'Propriétés',
-            dataIndex: 'properties',
-            ellipsis: true,
-            render: (properties: TrackedEvent['properties']) => (
-              <Typography.Text code ellipsis>
-                {compact(properties)}
-              </Typography.Text>
+            key: 'name',
+            title: 'Nom',
+            className: 'max-w-[200px]',
+            render: (e) => (
+              <div className="truncate font-medium" title={e.name}>
+                {e.name}
+              </div>
             ),
           },
-          { title: 'Source', dataIndex: 'source', width: 130, ellipsis: true },
-          { title: 'Page', dataIndex: 'path', width: 160, ellipsis: true },
+          {
+            key: 'props',
+            title: 'Propriétés',
+            className: 'max-w-[260px]',
+            render: (e) => (
+              <code
+                className="block truncate font-mono text-[11.5px] text-muted"
+                title={compact(e.properties)}
+              >
+                {compact(e.properties)}
+              </code>
+            ),
+          },
+          {
+            key: 'source',
+            title: 'Source',
+            className: 'max-w-[130px]',
+            render: (e) => <div className="truncate">{e.source}</div>,
+          },
+          {
+            key: 'path',
+            title: 'Page',
+            className: 'max-w-[160px]',
+            render: (e) => (
+              <div className="truncate" title={e.path ?? ''}>
+                {e.path}
+              </div>
+            ),
+          },
         ]}
       />
       {stream.hasNextPage && (
-        <div style={{ padding: 12, textAlign: 'center' }}>
-          <Button loading={stream.isFetchingNextPage} onClick={() => void stream.fetchNextPage()}>
-            Charger plus
-          </Button>
+        <div className="pt-3 text-center">
+          <button
+            type="button"
+            className="btn"
+            disabled={stream.isFetchingNextPage}
+            onClick={() => void stream.fetchNextPage()}
+          >
+            {stream.isFetchingNextPage ? 'Chargement…' : 'Charger plus'}
+          </button>
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }

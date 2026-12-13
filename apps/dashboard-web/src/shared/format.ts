@@ -21,8 +21,12 @@ const regionNames = (() => {
   }
 })();
 
-const flag = (code: string): string =>
+/** Drapeau emoji d'un code pays ISO alpha-2. */
+export const flag = (code: string): string =>
   String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0)));
+
+/** `FR` -> `France` (nom francais du pays). */
+export const countryName = (code: string): string => regionNames?.of(code.toUpperCase()) ?? code;
 
 /** `FR` -> `🇫🇷 France`. Les valeurs non ISO (ex : `(aucun)`) sont rendues telles quelles. */
 export function formatCountry(code: string): string {

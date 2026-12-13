@@ -151,3 +151,39 @@ export interface EventPage {
   items: TrackedEvent[];
   nextCursor: number | null;
 }
+
+/** Engagement des visites (sessions du SDK). */
+export interface Engagement {
+  sessions: number;
+  /** Visites avec au moins 2 ecrans vus (non-rebond). */
+  multiPage: number;
+  /** Visites avec au moins un evenement (clic sortant ou evenement libre). */
+  converted: number;
+  /** Visites avec au moins un clic sortant. */
+  withOutbound: number;
+  outboundClicks: number;
+}
+
+export interface EngagementComparison {
+  current: Engagement;
+  previous: Engagement;
+}
+
+/** Visites par site, pays et ville ; coordonnees de la ville si la geolocalisation est en mode `city`. */
+export interface GeoRow {
+  siteId: string;
+  country: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  visitors: number;
+  count: number;
+  lastTs: number;
+}
+
+/** Collecte d'un site : dernier evenement (toutes periodes) et volume des dernieres 24 h. */
+export interface SiteActivity {
+  siteId: string;
+  lastTs: number | null;
+  recent: number;
+}

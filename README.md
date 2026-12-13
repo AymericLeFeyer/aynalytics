@@ -1,10 +1,18 @@
 # Aynalytics
 
+[![Vibe Design](https://img.shields.io/badge/Vibe%20Design-1.5.2-0ea5e9)](https://github.com/AymericLeFeyer/vibe-design)
+
 Analytics self-hosted, respectueux de la vie privée :
 
 - **SDK** à intégrer sur tes sites : écrans (`screen`) et événements (`track`) avec des propriétés libres.
 - **Collector** : serveur public qui reçoit les données, et uniquement depuis les sites autorisés.
-- **Dashboard** : interface interne (protégée par Pangolin), avec vue d'ensemble, explorateur de propriétés et gestion des sites.
+- **Dashboard** : interface interne (protégée par Pangolin), au design [Vibe Design](https://github.com/AymericLeFeyer/vibe-design) (thème clair, sombre ou système) :
+  - **Contrôle** : centre de contrôle avec un globe des visites (pays allumés, sites reliés, flux en direct), un résumé « En bref » (trafic, collecte, origine, engagement, clics sortants, acquisition) et des indices commentés ;
+  - **Vue d’ensemble** : chiffres clés, répartition et courbes par site, top écrans et événements, acquisition, localisation, technologie, préférences ;
+  - **Explorer** : explorateur d’événements, propriétés libres, regroupement multi-champs, flux brut détaillé ;
+  - **Sites** : création, origines autorisées, clés, snippets d’intégration, état de la collecte.
+
+Le logo est servi sans authentification sur `/logo.svg` par le dashboard et par le collector (pour un tableau de bord comme Glance).
 
 Les deux images Docker partagent un dossier `data/` qui contient une base SQLite. Elles sont publiées par
 [Pangolin](https://github.com/fosrl/pangolin) : aucun port n'est ouvert sur l'hôte.
@@ -29,6 +37,8 @@ docker compose pull && docker compose up -d
 | --------- | ------------------------- | ---------------------------------- | ---------------------------------------------------- |
 | Collector | `analytics.mondomaine.fr` | `http://aynalytics-collector:8080` | **désactivée** (les sites doivent pouvoir l'appeler) |
 | Dashboard | `stats.mondomaine.fr`     | `http://aynalytics-dashboard:8081` | **activée** (SSO / utilisateurs autorisés)           |
+
+Pour afficher le logo du dashboard ailleurs (Glance…), ajoute dans la ressource Dashboard une règle Pangolin qui laisse passer le chemin `/logo.svg` sans SSO (l’API le sert déjà sans basic auth), ou utilise celui du collector (`https://analytics.mondomaine.fr/logo.svg`).
 
 `TRUST_PROXY` doit couvrir le sous-réseau du réseau Pangolin (`docker network inspect pangolin`). Les valeurs par défaut couvrent `172.16.0.0/12` et `10.0.0.0/8`.
 

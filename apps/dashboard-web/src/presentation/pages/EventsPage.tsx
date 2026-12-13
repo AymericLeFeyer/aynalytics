@@ -1,20 +1,24 @@
-import { Card, Col, Row, Segmented, Select, Space, Tag } from 'antd';
+// Explorateur : evenements ou ecrans, proprietes libres, repartition par site, regroupement et flux brut.
+import { X } from 'lucide-react';
 import { useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
+import { PageHeader, Panel, Segmented } from 'vibe-design';
 import {
   useOverview,
   useTimeseries,
   useTopValues,
 } from '../../application/analytics/usecases/analyticsUseCases';
 import type { EventType, GroupField, StatsFilter } from '../../domain/analytics/entities/Stats';
+import { formatInt } from '../../shared/format';
+import { TimeseriesChart } from '../components/charts';
 import { EventsTable } from '../components/EventsTable';
+import { FiltersBar } from '../components/FiltersBar';
 import { GroupedStatsCard } from '../components/GroupedStatsCard';
 import { KpiCards } from '../components/KpiCards';
 import { PropertyExplorer } from '../components/PropertyExplorer';
-import { TimeseriesChart } from '../components/TimeseriesChart';
 import { TopTable } from '../components/TopTable';
 import { useFilters } from '../hooks/useFilters';
-import { useSiteNames } from '../hooks/useSiteNames';
+import { useSiteColors, useSiteNames } from '../hooks/useSiteNames';
 
 /** Etat de l'explorateur dans l'URL : partageable et compatible bouton retour. */
 function useExplorerParams() {
@@ -44,6 +48,7 @@ function useExplorerParams() {
 export function EventsPage() {
   const { filter: base, interval, setSiteId } = useFilters();
   const siteName = useSiteNames();
+  const siteColor = useSiteColors();
   const { type, name, key, value, groupKey, set } = useExplorerParams();
   const groupFields = useMemo(() => (groupKey ? (groupKey.split('\u0000') as GroupField[]) : []), [groupKey]);
 
@@ -53,57 +58,76 @@ export function EventsPage() {
   const overview = useOverview(filter);
   const series = useTimeseries(filter, interval);
   const bySite = useTopValues(filter, 'site', 50);
+  const known = !name || (names.data ?? []).some((r) => r.value === name);
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card size="small">
-        <Space wrap>
-          <Segmented
+    <div className="space-y-5 lg:space-y-4">
+      <PageHeader
+        kicker="Explorer"
+        title={name ?? (type === 'event' ? 'Événements' : 'Écrans')}
+        right={<FiltersBar />}
+      />
+
+      <Panel>
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented<EventType>
+            label="Type"
+            size="md"
             value={type}
-            onChange={(v) => set({ type: v as string, name: undefined, key: undefined, value: undefined })}
+            onChange={(v) => set({ type: v, name: undefined, key: undefined, value: undefined })}
             options={[
               { value: 'event', label: 'Événements' },
               { value: 'screen', label: 'Écrans' },
             ]}
           />
-          <Select
-            style={{ minWidth: 280 }}
-            placeholder={type === 'event' ? 'Tous les événements' : 'Tous les écrans'}
-            allowClear
-            showSearch
-            loading={names.isLoading}
-            value={name}
-            onChange={(v?: string) => set({ name: v, key: undefined, value: undefined })}
-            options={(names.data ?? []).map((row) => ({
-              value: row.value,
-              label: `${row.value} (${row.count})`,
-            }))}
-          />
+          <select
+            aria-label={type === 'event' ? 'Événement' : 'Écran'}
+            className="min-w-0 flex-1 text-[13px] sm:max-w-[360px]"
+            value={name ?? ''}
+            onChange={(e) => set({ name: e.target.value || undefined, key: undefined, value: undefined })}
+          >
+            <option value="">{type === 'event' ? 'Tous les événements' : 'Tous les écrans'}</option>
+            {!known && name && <option value={name}>{name}</option>}
+            {(names.data ?? []).map((row) => (
+              <option key={row.value} value={row.value}>
+                {row.value} ({formatInt(row.count)})
+              </option>
+            ))}
+          </select>
           {key && value !== undefined && (
-            <Tag closable onClose={() => set({ value: undefined })} color="geekblue">
+            <span className="chip border-hud/40 bg-hud/10 !text-[12px] text-hud">
               {key} = {value}
-            </Tag>
+              <button
+                type="button"
+                aria-label="Retirer le filtre de propriété"
+                className="text-hud/70 hover:text-text"
+                onClick={() => set({ value: undefined })}
+              >
+                <X size={12} />
+              </button>
+            </span>
           )}
-        </Space>
-      </Card>
+        </div>
+      </Panel>
 
       <KpiCards data={overview.data} loading={overview.isLoading} />
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} xl={14}>
-          <Card size="small" title={name ?? (type === 'event' ? 'Tous les événements' : 'Tous les écrans')}>
-            <TimeseriesChart points={series.data} interval={interval} loading={series.isFetching} />
-          </Card>
-        </Col>
-        <Col xs={24} xl={10}>
-          <PropertyExplorer
-            filter={filter}
-            propertyKey={key}
-            onKeyChange={(k) => set({ key: k, value: undefined })}
-            onValueSelect={(v) => set({ value: v })}
+      <div className="grid gap-5 lg:gap-4 xl:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
+        <Panel title={name ?? (type === 'event' ? 'Tous les événements' : 'Tous les écrans')}>
+          <TimeseriesChart
+            points={series.data}
+            interval={interval}
+            loading={series.isFetching}
+            height={260}
           />
-        </Col>
-      </Row>
+        </Panel>
+        <PropertyExplorer
+          filter={filter}
+          propertyKey={key}
+          onKeyChange={(k) => set({ key: k, value: undefined })}
+          onValueSelect={(v) => set({ value: v })}
+        />
+      </div>
 
       {/* Tous les sites : quel site genere cet evenement ; un clic filtre sur ce site. */}
       {!base.siteId && (
@@ -113,6 +137,7 @@ export function EventsPage() {
           rows={bySite.data}
           loading={bySite.isFetching}
           formatValue={siteName}
+          color={bySite.data?.length === 1 ? siteColor(bySite.data[0]?.value ?? '') : 'var(--c-visitors)'}
           onSelect={setSiteId}
         />
       )}
@@ -127,6 +152,6 @@ export function EventsPage() {
         filter={filter}
         query={key && value !== undefined ? { propKey: key, propValue: value } : {}}
       />
-    </Space>
+    </div>
   );
 }

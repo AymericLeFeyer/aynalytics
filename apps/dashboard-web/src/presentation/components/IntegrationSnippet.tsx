@@ -1,17 +1,27 @@
-import { Alert, Tabs, Typography } from 'antd';
+import { useState } from 'react';
+import { Notice, Segmented } from 'vibe-design';
 import { useAppConfig } from '../../application/config/usecases/useAppConfig';
 import type { Site } from '../../domain/sites/entities/Site';
+import { CopyButton } from './controls';
+
+type Tab = 'script' | 'module' | 'server';
 
 function Code({ code }: { code: string }) {
   return (
-    <Typography.Paragraph copyable={{ text: code }} style={{ marginBottom: 0 }}>
-      <pre style={{ margin: 0, overflowX: 'auto', fontSize: 12 }}>{code}</pre>
-    </Typography.Paragraph>
+    <div className="overflow-hidden rounded-md border border-line-soft bg-panel-2">
+      <div className="flex items-center border-b border-line-soft px-3 py-1.5">
+        <span className="label !text-[9px]">Code</span>
+        <CopyButton text={code} label="Copier le code" className="ml-auto" />
+      </div>
+      <pre className="overflow-x-auto p-3 font-mono text-[11.5px] leading-relaxed text-text/90">{code}</pre>
+    </div>
   );
 }
 
+/** Extraits d'integration du SDK (balise, module, serveur) pour un site. */
 export function IntegrationSnippet({ site, secretKey }: { site: Site; secretKey?: string }) {
   const { data: config } = useAppConfig();
+  const [tab, setTab] = useState<Tab>('script');
   const endpoint = config?.collectorUrl ?? 'https://analytics.mondomaine.fr';
 
   const scriptTag = `<script defer src="${endpoint}/sdk.js" data-site-key="${site.publicKey}"></script>
@@ -50,30 +60,29 @@ const analytics = createServerClient({
 await analytics.track('order_paid', { amount: 129, currency: 'EUR' }, { userId: 'user-42' });`;
 
   return (
-    <>
+    <div className="space-y-3">
       {!config?.collectorUrl && (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="COLLECTOR_PUBLIC_URL n'est pas défini : remplace l'URL d'exemple par celle de ton collector."
-        />
+        <Notice tone="warn">
+          COLLECTOR_PUBLIC_URL n’est pas défini : remplace l’URL d’exemple par celle de ton collector.
+        </Notice>
       )}
       {site.allowedOrigins.length === 0 && (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="Aucune origine autorisée : seuls les envois serveur (clé secrète) seront acceptés."
-        />
+        <Notice>Aucune origine autorisée : seuls les envois serveur (clé secrète) seront acceptés.</Notice>
       )}
-      <Tabs
-        items={[
-          { key: 'script', label: 'Balise <script>', children: <Code code={scriptTag} /> },
-          { key: 'module', label: 'Module (React, Vite…)', children: <Code code={moduleCode} /> },
-          { key: 'server', label: 'Serveur (clé secrète)', children: <Code code={serverCode} /> },
-        ]}
-      />
-    </>
+      <div className="overflow-x-auto">
+        <Segmented<Tab>
+          label="Intégration"
+          size="md"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'script', label: 'Balise <script>' },
+            { value: 'module', label: 'Module (React, Vite…)' },
+            { value: 'server', label: 'Serveur (clé secrète)' },
+          ]}
+        />
+      </div>
+      <Code code={tab === 'script' ? scriptTag : tab === 'module' ? moduleCode : serverCode} />
+    </div>
   );
 }

@@ -91,3 +91,43 @@ export function useEventStream(filter: StatsFilter, query: Omit<EventQuery, 'bef
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
+
+export function useEngagement(filter: StatsFilter) {
+  return useQuery({
+    queryKey: ['engagement', filter],
+    queryFn: () => analyticsRepository.engagement(filter),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useGeo(filter: StatsFilter, limit = 300) {
+  return useQuery({
+    queryKey: ['geo', filter, limit],
+    queryFn: () => analyticsRepository.geo(filter, limit),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Dernier evenement de chaque site (sidebar, centre de controle), relu chaque minute. */
+export function useSiteActivity() {
+  return useQuery({
+    queryKey: ['activity'],
+    queryFn: () => analyticsRepository.activity(),
+    refetchInterval: 60_000,
+  });
+}
+
+/**
+ * Derniers evenements recus (flux en direct du centre de controle), relus toutes les 15 s.
+ * La fenetre (24 h jusqu'a maintenant) est calculee a chaque lecture : la cle reste stable.
+ */
+export function useLiveEvents(siteId: string | undefined, limit = 8) {
+  return useQuery({
+    queryKey: ['live', siteId ?? null, limit],
+    queryFn: () => {
+      const now = Date.now();
+      return analyticsRepository.events({ siteId, from: now - 86_400_000, to: now + 300_000 }, { limit });
+    },
+    refetchInterval: 15_000,
+  });
+}

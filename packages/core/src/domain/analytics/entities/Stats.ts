@@ -124,3 +124,36 @@ export interface EventListQuery {
   propKey?: string;
   propValue?: string;
 }
+
+/** Engagement des visites (sessions du SDK ; les envois serveur sans session ne comptent pas). */
+export interface Engagement {
+  /** Visites (sessions distinctes). */
+  sessions: number;
+  /** Visites avec au moins 2 ecrans vus (non-rebond). */
+  multiPage: number;
+  /** Visites avec au moins un evenement (clic sortant ou evenement libre). */
+  converted: number;
+  /** Visites avec au moins un clic sortant (`outbound_click`). */
+  withOutbound: number;
+  /** Nombre total de clics sortants. */
+  outboundClicks: number;
+}
+
+/** Visites localisees : une ligne par site, pays et ville, coordonnees moyennes de la ville (si connues). */
+export interface GeoRow {
+  siteId: string;
+  country: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  visitors: number;
+  count: number;
+  lastTs: number;
+}
+
+/** Etat de la collecte d'un site : dernier evenement recu et volume recent, quelle que soit la periode. */
+export interface SiteActivity {
+  siteId: string;
+  lastTs: number | null;
+  recent: number;
+}

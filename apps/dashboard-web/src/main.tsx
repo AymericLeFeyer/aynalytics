@@ -1,14 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { App as AntApp, ConfigProvider, theme } from 'antd';
-import frFR from 'antd/locale/fr_FR';
 import dayjs from 'dayjs';
 import 'dayjs/locale/fr';
-import { StrictMode, useEffect } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter } from 'react-router';
+import { VibeToaster } from 'vibe-design';
 import { App } from './App';
 import { HttpError } from './infrastructure/http/httpClient';
-import { ThemeModeProvider, useThemeMode } from './presentation/hooks/useThemeMode';
+import { ConfirmProvider } from './presentation/components/controls';
+import './index.css';
 
 dayjs.locale('fr');
 
@@ -22,35 +22,15 @@ const queryClient = new QueryClient({
   },
 });
 
-/** Fond du body aligne sur le theme (visible lors du rebond de defilement). */
-function BodyBackground() {
-  const { token } = theme.useToken();
-  useEffect(() => {
-    document.body.style.background = token.colorBgLayout;
-  }, [token.colorBgLayout]);
-  return null;
-}
-
-function Root() {
-  const { dark } = useThemeMode();
-  return (
-    <ConfigProvider locale={frFR} theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}>
-      <BodyBackground />
-      <AntApp>
-        <QueryClientProvider client={queryClient}>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </QueryClientProvider>
-      </AntApp>
-    </ConfigProvider>
-  );
-}
-
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <ThemeModeProvider>
-      <Root />
-    </ThemeModeProvider>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <ConfirmProvider>
+          <App />
+        </ConfirmProvider>
+      </BrowserRouter>
+      <VibeToaster />
+    </QueryClientProvider>
   </StrictMode>,
 );

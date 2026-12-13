@@ -1,6 +1,8 @@
 import type { StoredEvent } from '../../events/entities/TrackedEvent';
 import type {
   Dimension,
+  Engagement,
+  GeoRow,
   EventListQuery,
   GroupQuery,
   GroupRow,
@@ -8,6 +10,7 @@ import type {
   Overview,
   PropertyBreakdown,
   PropertyKeyRow,
+  SiteActivity,
   SiteOverview,
   SiteTimeseries,
   StatsFilter,
@@ -29,4 +32,10 @@ export interface AnalyticsRepository {
   /** Regroupement multi-champs, groupes tries par visiteurs puis volume decroissants. */
   groupBy(filter: StatsFilter, query: GroupQuery): GroupRow[];
   listEvents(filter: StatsFilter, query: EventListQuery): StoredEvent[];
+  /** Rebond, conversion et clics sortants des visites de la periode. */
+  engagement(filter: StatsFilter): Engagement;
+  /** Visites par site, pays et ville, visiteurs decroissants. */
+  geo(filter: StatsFilter, limit: number): GeoRow[];
+  /** Pour chaque site enregistre : dernier evenement et nombre d'evenements depuis `since` (ms). */
+  activity(since: number): SiteActivity[];
 }

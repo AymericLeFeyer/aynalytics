@@ -4,13 +4,14 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 
 export const CSRF_HEADER = 'x-aynalytics-csrf';
-const PUBLIC_PATHS = new Set(['/api/health']);
+// /logo.svg : affiche par des tableaux de bord externes (Glance), sans identifiants.
+const PUBLIC_PATHS = new Set(['/api/health', '/logo.svg']);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  // antd injecte ses styles (CSS-in-JS) : 'unsafe-inline' requis pour les styles uniquement.
+  // sonner (notifications) injecte sa feuille de style : 'unsafe-inline' requis pour les styles uniquement.
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
@@ -43,7 +44,7 @@ export function registerSecurity(
       'cross-origin-resource-policy': 'same-origin',
     });
 
-    if (PUBLIC_PATHS.has(request.url)) return;
+    if (PUBLIC_PATHS.has(request.url.split('?')[0] ?? '')) return;
 
     const header = request.headers.authorization ?? '';
     const given = header.startsWith('Basic ') ? Buffer.from(header.slice(6), 'base64').toString('utf8') : '';

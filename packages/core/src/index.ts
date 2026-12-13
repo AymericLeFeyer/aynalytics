@@ -1,4 +1,5 @@
 export * from './shared/errors';
+export * from './shared/logo';
 
 export * from './domain/sites/entities/Site';
 export * from './domain/sites/repositories/SiteRepository';

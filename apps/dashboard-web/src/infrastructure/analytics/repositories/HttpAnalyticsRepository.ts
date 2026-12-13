@@ -1,13 +1,16 @@
 import type {
   Dimension,
+  EngagementComparison,
   EventPage,
   EventQuery,
+  GeoRow,
   GroupField,
   GroupRow,
   Interval,
   OverviewComparison,
   PropertyBreakdown,
   PropertyKeyRow,
+  SiteActivity,
   SitesBreakdown,
   SiteTimeseries,
   StatsFilter,
@@ -64,5 +67,17 @@ export class HttpAnalyticsRepository implements AnalyticsRepository {
 
   events(filter: StatsFilter, query: EventQuery) {
     return this.http.get<EventPage>('/api/events', { ...filter, ...query });
+  }
+
+  engagement(filter: StatsFilter) {
+    return this.http.get<EngagementComparison>('/api/stats/engagement', { ...filter });
+  }
+
+  geo(filter: StatsFilter, limit: number) {
+    return this.http.get<GeoRow[]>('/api/stats/geo', { ...filter, limit });
+  }
+
+  activity() {
+    return this.http.get<SiteActivity[]>('/api/stats/activity');
   }
 }

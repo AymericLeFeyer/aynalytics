@@ -4,9 +4,12 @@ import { SqliteAnalyticsRepository, SqliteEventRepository, SqliteSiteRepository 
 import Fastify from 'fastify';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { GetOverview } from './application/analytics/usecases/GetOverview';
+import { GetEngagement } from './application/analytics/usecases/GetEngagement';
+import { GetGeo } from './application/analytics/usecases/GetGeo';
 import { GetGroupedStats } from './application/analytics/usecases/GetGroupedStats';
 import { GetPropertyBreakdown } from './application/analytics/usecases/GetPropertyBreakdown';
 import { GetPropertyKeys } from './application/analytics/usecases/GetPropertyKeys';
+import { GetSiteActivity } from './application/analytics/usecases/GetSiteActivity';
 import { GetSitesBreakdown } from './application/analytics/usecases/GetSitesBreakdown';
 import { GetTimeseries } from './application/analytics/usecases/GetTimeseries';
 import { GetTimeseriesBySite } from './application/analytics/usecases/GetTimeseriesBySite';
@@ -18,6 +21,7 @@ import { ListSites } from './application/sites/usecases/ListSites';
 import { RotateSiteSecret } from './application/sites/usecases/RotateSiteSecret';
 import { UpdateSite } from './application/sites/usecases/UpdateSite';
 import { registerSecurity } from './presentation/plugins/security';
+import { logoRoutes } from './presentation/routes/logo';
 import { analyticsRoutes } from './presentation/routes/analytics';
 import { siteRoutes } from './presentation/routes/sites';
 import { webRoutes } from './presentation/routes/web';
@@ -41,6 +45,7 @@ export async function buildDashboard(options: DashboardOptions): Promise<Fastify
   registerSecurity(app, options.auth);
 
   app.get('/api/health', async () => ({ status: 'ok' }));
+  logoRoutes(app);
   app.get('/api/config', async () => ({ collectorUrl: options.collectorUrl ?? null }));
 
   siteRoutes(app, {
@@ -60,6 +65,9 @@ export async function buildDashboard(options: DashboardOptions): Promise<Fastify
     getPropertyBreakdown: new GetPropertyBreakdown(analytics),
     getGroupedStats: new GetGroupedStats(analytics),
     listEvents: new ListEvents(analytics),
+    getEngagement: new GetEngagement(analytics),
+    getGeo: new GetGeo(analytics),
+    getSiteActivity: new GetSiteActivity(analytics),
   });
   await webRoutes(app, options.webDist);
 

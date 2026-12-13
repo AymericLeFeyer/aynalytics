@@ -56,6 +56,15 @@ describe('securite du dashboard', () => {
     expect(crossSite.statusCode).toBe(403);
   });
 
+  it('sert le logo sans authentification, chargeable depuis un autre site', async () => {
+    const res = await app.inject({ url: '/logo.svg' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('image/svg+xml');
+    expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+    expect(res.body).toContain('viewBox="0 0 64 64"');
+    expect((await app.inject({ url: '/logo.svg?v=2' })).statusCode).toBe(200);
+  });
+
   it('pose les headers de durcissement', async () => {
     const res = await api('GET', '/api/sites');
     expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
@@ -200,5 +209,84 @@ describe('statistiques', () => {
       ['a', 2],
       ['b', 2],
     ]);
+  });
+
+  it('mesure l engagement des visites, avec la periode precedente', async () => {
+    const screen = { type: 'screen' as const, name: '/' };
+    new SqliteEventRepository(db).insertMany(
+      [
+        // s1 : 2 ecrans + 1 clic sortant ; s2 : 1 ecran (rebond) ; s3 : 1 ecran + 1 evenement
+        { ...screen, sessionId: 's1', ts: 100 },
+        { ...screen, sessionId: 's1', ts: 110 },
+        { sessionId: 's1', ts: 120, name: 'outbound_click' },
+        { ...screen, sessionId: 's2', ts: 200 },
+        { ...screen, sessionId: 's3', ts: 300 },
+        { sessionId: 's3', ts: 310, name: 'signup' },
+        // envoi serveur sans session : ignore
+        { sessionId: null, ts: 400, name: 'order_paid' },
+        { ...screen, sessionId: 'old', ts: -100 },
+      ].map((e) => ({ ...emptyEvent(), ...e })),
+    );
+    const res = await api('GET', '/api/stats/engagement?from=0&to=1000');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      current: { sessions: 3, multiPage: 1, converted: 2, withOutbound: 1, outboundClicks: 1 },
+      previous: { sessions: 1, multiPage: 0, converted: 0, withOutbound: 0, outboundClicks: 0 },
+    });
+  });
+
+  it('localise les visites par site, pays et ville', async () => {
+    new SqliteEventRepository(db).insertMany(
+      [
+        {
+          siteId: 'a',
+          visitorHash: 'v1',
+          country: 'FR',
+          city: 'Paris',
+          context: { latitude: 48.8, longitude: 2.3 },
+        },
+        {
+          siteId: 'a',
+          visitorHash: 'v2',
+          country: 'FR',
+          city: 'Paris',
+          context: { latitude: 48.9, longitude: 2.4 },
+        },
+        { siteId: 'b', visitorHash: 'v3', country: 'BE', city: null, context: {} },
+      ].map((e) => ({ ...emptyEvent(), ts: 10, ...e })),
+    );
+    const res = await api('GET', '/api/stats/geo?from=0&to=1000');
+    expect(res.statusCode).toBe(200);
+    const [paris, belgique] = res.json();
+    expect(paris).toMatchObject({
+      siteId: 'a',
+      country: 'FR',
+      city: 'Paris',
+      visitors: 2,
+      count: 2,
+      lastTs: 10,
+    });
+    expect(paris.latitude).toBeCloseTo(48.85);
+    expect(belgique).toMatchObject({ siteId: 'b', country: 'BE', city: null, latitude: null, visitors: 1 });
+    expect((await api('GET', '/api/stats/geo?from=0&to=1000&limit=5000')).statusCode).toBe(400);
+  });
+
+  it('donne le dernier evenement de chaque site enregistre', async () => {
+    const created = await api('POST', '/api/sites', { name: 'Blog', allowedOrigins: [] });
+    const silent = await api('POST', '/api/sites', { name: 'Muet', allowedOrigins: [] });
+    const id = created.json().site.id as string;
+    const now = Date.now();
+    new SqliteEventRepository(db).insertMany(
+      [now - 3 * 86_400_000, now - 60_000, now - 1000].map((ts) => ({ ...emptyEvent(), siteId: id, ts })),
+    );
+    const res = await api('GET', '/api/stats/activity');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toHaveLength(2);
+    expect(res.json()).toEqual(
+      expect.arrayContaining([
+        { siteId: id, lastTs: now - 1000, recent: 2 },
+        { siteId: silent.json().site.id, lastTs: null, recent: 0 },
+      ]),
+    );
   });
 });

@@ -1,13 +1,16 @@
 import type {
   Dimension,
+  Engagement,
   EventListQuery,
   GroupField,
   GroupQuery,
+  GeoRow,
   GroupRow,
   Interval,
   Overview,
   PropertyBreakdown,
   PropertyKeyRow,
+  SiteActivity,
   SiteOverview,
   SiteTimeseries,
   StatsFilter,
@@ -369,5 +372,52 @@ export class SqliteAnalyticsRepository implements AnalyticsRepository {
       .prepare(`SELECT e.* FROM events e WHERE ${clauses.join(' AND ')} ORDER BY e.id DESC LIMIT @limit`)
       .all(params) as EventRow[];
     return rows.map(toStoredEvent);
+  }
+
+  engagement(filter: StatsFilter): Engagement {
+    const { sql, params } = buildWhere(filter);
+    return this.db
+      .prepare(
+        `SELECT COUNT(*) AS sessions,
+                COALESCE(SUM(screens >= 2), 0) AS multiPage,
+                COALESCE(SUM(events >= 1), 0) AS converted,
+                COALESCE(SUM(outbound >= 1), 0) AS withOutbound,
+                COALESCE(SUM(outbound), 0) AS outboundClicks
+         FROM (SELECT SUM(e.type = 'screen') AS screens,
+                      SUM(e.type = 'event') AS events,
+                      SUM(e.type = 'event' AND e.name = 'outbound_click') AS outbound
+               FROM events e WHERE ${sql} AND e.session_id IS NOT NULL
+               GROUP BY e.session_id)`,
+      )
+      .get(params) as Engagement;
+  }
+
+  geo(filter: StatsFilter, limit: number): GeoRow[] {
+    const { sql, params } = buildWhere(filter);
+    return this.db
+      .prepare(
+        `SELECT e.site_id AS siteId, e.country AS country, e.city AS city,
+                AVG(json_extract(e.context, '$.latitude')) AS latitude,
+                AVG(json_extract(e.context, '$.longitude')) AS longitude,
+                COUNT(DISTINCT ${VISITOR_KEY}) AS visitors,
+                COUNT(*) AS count,
+                MAX(e.ts) AS lastTs
+         FROM events e WHERE ${sql}
+         GROUP BY e.site_id, e.country, e.city
+         ORDER BY visitors DESC, count DESC, siteId, country, city LIMIT @limit`,
+      )
+      .all({ ...params, limit }) as GeoRow[];
+  }
+
+  activity(since: number): SiteActivity[] {
+    // Sous-requetes correlees : l'index (site_id, ts) evite de parcourir toute la table.
+    return this.db
+      .prepare(
+        `SELECT s.id AS siteId,
+                (SELECT MAX(e.ts) FROM events e WHERE e.site_id = s.id) AS lastTs,
+                (SELECT COUNT(*) FROM events e WHERE e.site_id = s.id AND e.ts >= @since) AS recent
+         FROM sites s ORDER BY s.created_at, s.id`,
+      )
+      .all({ since }) as SiteActivity[];
   }
 }

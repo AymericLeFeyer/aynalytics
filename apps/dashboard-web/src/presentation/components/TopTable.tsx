@@ -1,7 +1,8 @@
-import { Card, Progress, Table, Typography } from 'antd';
 import type { ReactNode } from 'react';
+import { Panel } from 'vibe-design';
 import type { TopRow } from '../../domain/analytics/entities/Stats';
 import { formatInt } from '../../shared/format';
+import { DataTable, ShareBar } from './controls';
 
 interface Props {
   title: ReactNode;
@@ -13,8 +14,13 @@ interface Props {
   extra?: ReactNode;
   /** Libelle affiche (la valeur brute reste utilisee pour le drill-down). */
   formatValue?: (value: string) => string;
+  color?: string;
+  /** Sans panneau (deja dans un panneau). */
+  bare?: boolean;
+  className?: string;
 }
 
+/** Classement : valeur, barre de part, total et visiteurs. */
 export function TopTable({
   title,
   rows,
@@ -23,42 +29,40 @@ export function TopTable({
   onSelect,
   extra,
   formatValue = (value) => value,
+  color = 'var(--c-visitors)',
+  bare,
+  className,
 }: Props) {
   const max = Math.max(1, ...(rows ?? []).map((r) => r.count));
-  return (
-    <Card size="small" title={title} extra={extra} styles={{ body: { padding: 0 } }}>
-      <Table<TopRow>
-        size="small"
-        rowKey="value"
-        loading={loading && !rows}
-        dataSource={rows}
-        pagination={false}
-        locale={{ emptyText: 'Aucune donnée' }}
-        onRow={(row) => ({
-          onClick: onSelect ? () => onSelect(row.value) : undefined,
-          style: onSelect ? { cursor: 'pointer' } : undefined,
-        })}
-        columns={[
-          {
-            title: valueLabel,
-            dataIndex: 'value',
-            ellipsis: true,
-            render: (value: string, row) => (
-              <div>
-                <Typography.Text ellipsis={{ tooltip: value }}>{formatValue(value)}</Typography.Text>
-                <Progress
-                  percent={(row.count / max) * 100}
-                  showInfo={false}
-                  size="small"
-                  strokeLinecap="square"
-                />
+  const table = (
+    <DataTable<TopRow>
+      rows={rows}
+      loading={loading}
+      rowKey={(r) => r.value}
+      onRowClick={onSelect ? (r) => onSelect(r.value) : undefined}
+      columns={[
+        {
+          key: 'value',
+          title: valueLabel,
+          className: 'max-w-0 w-full',
+          render: (r) => (
+            <>
+              <div className="truncate" title={r.value}>
+                {formatValue(r.value)}
               </div>
-            ),
-          },
-          { title: 'Total', dataIndex: 'count', width: 90, align: 'right', render: formatInt },
-          { title: 'Visiteurs', dataIndex: 'visitors', width: 90, align: 'right', render: formatInt },
-        ]}
-      />
-    </Card>
+              <ShareBar value={r.count / max} color={color} />
+            </>
+          ),
+        },
+        { key: 'count', title: 'Total', align: 'right', render: (r) => formatInt(r.count) },
+        { key: 'visitors', title: 'Visiteurs', align: 'right', render: (r) => formatInt(r.visitors) },
+      ]}
+    />
+  );
+  if (bare) return table;
+  return (
+    <Panel title={title} right={extra} className={className}>
+      {table}
+    </Panel>
   );
 }
