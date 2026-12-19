@@ -122,6 +122,7 @@ Toutes sont décrites dans [`.env.example`](.env.example) :
 | `GEOIP`                                  | géolocalisation DB-IP Lite : `city` (~120 Mo de RAM), `country` (~10 Mo) ou `off`                                                 |
 | `BASIC_AUTH_USER`, `BASIC_AUTH_PASSWORD` | basic auth du dashboard (mot de passe de 12 caractères minimum)                                                                   |
 | `COLLECTOR_PUBLIC_URL`                   | URL publique du collector, pour les snippets d’intégration                                                                        |
+| `READ_TOKEN`                             | jeton en lecture seule (`Authorization: Bearer`) : `GET` sur `/api/stats/*` et `/api/sites` seulement ; vide = désactivé          |
 
 La base DB-IP est téléchargée au démarrage dans le volume puis vérifiée chaque jour ; sans réseau, la collecte continue sans localisation. L’attribution « IP Geolocation by DB-IP » est affichée dans la barre latérale du dashboard.
 

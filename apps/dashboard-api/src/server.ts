@@ -7,7 +7,7 @@ const db = openDatabase(databasePath(env.DATA_DIR));
 
 const app = await buildDashboard({
   db,
-  auth: { user: env.BASIC_AUTH_USER, password: env.BASIC_AUTH_PASSWORD },
+  auth: { user: env.BASIC_AUTH_USER, password: env.BASIC_AUTH_PASSWORD, readToken: env.READ_TOKEN },
   collectorUrl: env.COLLECTOR_PUBLIC_URL,
   webDist: env.WEB_DIST,
   logger: { level: env.LOG_LEVEL },

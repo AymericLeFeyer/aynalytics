@@ -28,7 +28,7 @@ import { webRoutes } from './presentation/routes/web';
 
 export interface DashboardOptions {
   db: Db;
-  auth: { user: string; password: string };
+  auth: { user: string; password: string; readToken?: string };
   collectorUrl?: string;
   webDist?: string;
   logger: FastifyServerOptions['logger'];

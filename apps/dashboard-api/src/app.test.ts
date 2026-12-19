@@ -43,6 +43,47 @@ describe('securite du dashboard', () => {
     expect((await api('GET', '/api/sites')).statusCode).toBe(200);
   });
 
+  it('le jeton en lecture seule ne lit que les statistiques et les sites, sans jamais ecrire', async () => {
+    const token = 'jeton-en-lecture-seule-de-32-caracteres-au-moins';
+    const ro = await buildDashboard({
+      db,
+      auth: { user: 'admin', password: 'mot-de-passe-solide', readToken: token },
+      logger: false,
+    });
+    const bearer = (t: string) => ({ authorization: `Bearer ${t}` });
+    try {
+      expect((await ro.inject({ url: '/api/sites', headers: bearer(token) })).statusCode).toBe(200);
+      expect(
+        (await ro.inject({ url: '/api/stats/overview?from=0&to=1', headers: bearer(token) })).statusCode,
+      ).not.toBe(401);
+      expect(
+        (await ro.inject({ url: '/api/sites', headers: bearer('mauvais-jeton-mauvais-jeton-mauvais') }))
+          .statusCode,
+      ).toBe(401);
+      expect((await ro.inject({ url: '/api/config', headers: bearer(token) })).statusCode).toBe(401);
+      expect((await ro.inject({ url: '/api/sites/x', headers: bearer(token) })).statusCode).toBe(401);
+      const post = await ro.inject({
+        method: 'POST',
+        url: '/api/sites',
+        payload: { name: 'X', allowedOrigins: [] },
+        headers: { ...bearer(token), 'x-aynalytics-csrf': '1' },
+      });
+      expect(post.statusCode).toBe(401);
+      const del = await ro.inject({
+        method: 'DELETE',
+        url: '/api/sites',
+        headers: { ...bearer(token), 'x-aynalytics-csrf': '1' },
+      });
+      expect(del.statusCode).toBe(401);
+    } finally {
+      await ro.close();
+    }
+    // sans READ_TOKEN configure, un Bearer est toujours refuse
+    expect((await app.inject({ url: '/api/sites', headers: { authorization: 'Bearer ' } })).statusCode).toBe(
+      401,
+    );
+  });
+
   it('bloque les mutations sans header anti-CSRF ou cross-site', async () => {
     const body = { name: 'Site', allowedOrigins: [] };
     const noHeader = await app.inject({

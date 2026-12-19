@@ -7,6 +7,8 @@ export const CSRF_HEADER = 'x-aynalytics-csrf';
 // /logo.svg : affiche par des tableaux de bord externes (Glance), sans identifiants.
 const PUBLIC_PATHS = new Set(['/api/health', '/logo.svg']);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** Ce que le jeton en lecture seule peut lire : les statistiques et la liste des sites, rien d'autre. */
+const READ_ONLY_PATH = /^\/api\/(stats\/[\w-]+|sites)$/;
 
 const CSP = [
   "default-src 'self'",
@@ -27,12 +29,15 @@ const sha256 = (value: string): Buffer => createHash('sha256').update(value).dig
 /**
  * Defense en profondeur (le dashboard est deja derriere le VPN) :
  * basic auth a temps constant, anti-CSRF sur les mutations, headers de durcissement.
+ * Un jeton en lecture seule (READ_TOKEN, en Bearer) ouvre seulement GET/HEAD sur /api/stats/* et /api/sites :
+ * pour un outil externe (le QG d'Aymeric) qui ne doit jamais pouvoir ecrire ni supprimer.
  */
 export function registerSecurity(
   app: FastifyInstance,
-  credentials: { user: string; password: string },
+  credentials: { user: string; password: string; readToken?: string },
 ): void {
   const expected = sha256(`${credentials.user}:${credentials.password}`);
+  const readToken = credentials.readToken ? sha256(credentials.readToken) : null;
 
   app.addHook('onRequest', async (request, reply) => {
     reply.headers({
@@ -47,6 +52,16 @@ export function registerSecurity(
     if (PUBLIC_PATHS.has(request.url.split('?')[0] ?? '')) return;
 
     const header = request.headers.authorization ?? '';
+    if (header.startsWith('Bearer ')) {
+      const path = request.url.split('?')[0] ?? '';
+      const allowed =
+        readToken !== null &&
+        (request.method === 'GET' || request.method === 'HEAD') &&
+        READ_ONLY_PATH.test(path) &&
+        timingSafeEqual(sha256(header.slice(7)), readToken);
+      if (allowed) return;
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
     const given = header.startsWith('Basic ') ? Buffer.from(header.slice(6), 'base64').toString('utf8') : '';
     if (!timingSafeEqual(sha256(given), expected)) {
       return reply
